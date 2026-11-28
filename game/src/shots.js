@@ -39,7 +39,11 @@ export function stageShot(game, name) {
     b.state = 'suspicious';
     b.bb.canSee = true;
     b.bb.lastKnown = { x: t.x, z: t.z };
-    stageCat(10, 7.5, Math.atan2(t.x - 10, t.z - 7.5));
+    stageCat(10, 7.5, Math.atan2(t.x - 10, t.z - 7.5), 'stalk');
+    // The cat is mid-stalk here: crouched low, amber cone, "?" above it
+    // — the new second behaviour reads in this still.
+    g.cat.stalkTarget = { x: t.x, z: t.z };
+    g.cat.stalkTime = 1.5;
     g.updateHUD();
     snapCam();
   } else if (name === 'knife') {
@@ -71,8 +75,9 @@ export function stageShot(game, name) {
   } else if (name === 'win') {
     // All three missions done, the back door open, the turkey stepping
     // out, both freed turkeys celebrating, Bram far away and too late.
-    // The celebrating turkeys stand at the SIDES, clear of the centred
-    // win overlay and its button.
+    // The celebrating turkeys stand BIG and close to the camera (south,
+    // lower in the frame) at 1.5x scale under the win light — the last
+    // round's small, dusk-dark celebration did not read.
     g.resetRun();
     const t = g.turkey, b = g.bram;
     g.state = 'won';
@@ -83,15 +88,15 @@ export function stageShot(game, name) {
     g.updateColliders();
     g.score = 2450;
     g.updateHUD();
-    t.x = 20.5; t.z = 1.4; t.facing = Math.PI; t.crouching = false;
+    t.x = 20.5; t.z = 1.8; t.facing = Math.PI; t.crouching = false;
     b.x = 6; b.z = 12; b.facing = Math.PI / 4; b.state = 'patrol';
     stageCat(13.5, 5.5, 0.8);
-    g.renderer.freeTurkey(0, { x: 19, z: 13.1 }, { x: 17.0, z: 4.5 });
-    g.renderer.freeTurkey(1, { x: 21.6, z: 13.1 }, { x: 21.0, z: 5.5 });
+    g.renderer.freeTurkey(0, { x: 19, z: 13.1 }, { x: 17.5, z: 6.5 });
+    g.renderer.freeTurkey(1, { x: 21.6, z: 13.1 }, { x: 22.0, z: 6.5 });
     const ft0 = g.renderer.freedTurkeys[0];
     const ft1 = g.renderer.freedTurkeys[1];
-    ft0.state = 'celebrate'; ft0.group.position.set(17.0, 0, 4.5);
-    ft1.state = 'celebrate'; ft1.group.position.set(21.0, 0, 5.5);
+    ft0.state = 'celebrate'; ft0.group.position.set(17.5, 0, 6.5); ft0.group.scale.setScalar(1.5);
+    ft1.state = 'celebrate'; ft1.group.position.set(22.0, 0, 6.5); ft1.group.scale.setScalar(1.5);
     snapCam();
   } else {
     return false;

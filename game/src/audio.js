@@ -103,6 +103,40 @@ export const sfx = (() => {
     }, tension > 0.5 ? 160 : 250);
   }
 
+  // Stop the music loop cleanly so a win/lose jingle plays on its own.
+  function stopMusic() {
+    if (musicTimer) {
+      clearTimeout(musicTimer);
+      musicTimer = null;
+    }
+  }
+
+  // Win jingle: a bright C-major fanfare, twice over with a harmony
+  // third, landing on a held tonic chord — the escape theme.
+  function winJingle() {
+    stopMusic();
+    const line = [523.25, 659.25, 783.99, 1046.5];
+    line.forEach((f, i) => {
+      tone(f, 0.35, 'triangle', 0.16, i * 0.13);
+      tone(f * 1.5, 0.3, 'sine', 0.06, i * 0.13);
+    });
+    line.forEach((f, i) => {
+      tone(f, 0.35, 'triangle', 0.16, 0.55 + i * 0.13);
+      tone(f * 1.5, 0.3, 'sine', 0.06, 0.55 + i * 0.13);
+    });
+    [523.25, 659.25, 783.99].forEach((f) => tone(f, 1.1, 'triangle', 0.12, 1.15));
+    tone(1046.5, 1.1, 'sine', 0.08, 1.15);
+  }
+
+  // Lose jingle: a low descending minor line under a slow drone —
+  // Thanksgiving is still happening, and it is you.
+  function loseJingle() {
+    stopMusic();
+    [392, 329.63, 261.63, 196].forEach((f, i) => tone(f, 0.45, 'triangle', 0.14, i * 0.22));
+    tone(98, 1.4, 'sine', 0.14, 0);
+    tone(196, 1.2, 'triangle', 0.08, 0.9);
+  }
+
   return {
     unlock() {
       ensure();
@@ -132,10 +166,9 @@ export const sfx = (() => {
       tone(160, 0.5, 'sawtooth', 0.2, 0, 60);
       noise(0.25, 0.18, 300, 0, 1);
     },
-    lose() { [392, 329.63, 261.63, 196].forEach((f, i) => tone(f, 0.4, 'triangle', 0.12, i * 0.18)); },
-    win() {
-      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, 0.35, 'triangle', 0.14, i * 0.11));
-    },
+    lose() { loseJingle(); },
+    win() { winJingle(); },
+    stopMusic() { stopMusic(); },
     door() { tone(90, 0.7, 'sawtooth', 0.10, 0, 180); noise(0.4, 0.05, 800, 0.1, 1); },
     hiss() { noise(0.35, 0.08, 5000, 0, 3); },
     clatter() { noise(0.15, 0.16, 3500, 0, 4); tone(1200, 0.08, 'square', 0.05); },

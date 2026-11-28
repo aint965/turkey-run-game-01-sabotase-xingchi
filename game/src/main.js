@@ -166,6 +166,9 @@ export class Game {
     this.input.clear();
     this._msg = '';
     this._caught = false;
+    this.catMeows = 0; // how many times the cat's meow alerted Bram
+    this.catStalks = 0; // how many times the cat entered stalk mode
+    this.catDashes = 0; // how many times the cat dashed at the turkey
   }
 
   start() {
@@ -273,11 +276,14 @@ export class Game {
     updateCat(this.cat, this.turkey, this.grid, this.time, dt, {
       onMeow: () => sfx.meow(),
       onAlert: (pos) => {
+        this.catMeows++;
         this.bram.bb.alertness = Math.min(1, this.bram.bb.alertness + CAT.alertBoost);
         this.bram.bb.heardAt = pos;
         this.bram.bb.heardTime = this.time;
         this.setMessage('Si Kucing melihatmu! Dia mengeong — Bram dengar!', 2.5);
       },
+      onStalk: () => { this.catStalks++; },
+      onDash: () => { this.catDashes++; },
     });
     if (this.bram.state !== prevState && this.bram.state === 'suspicious') sfx.alert();
     sfx.setTension(this.bram.state === 'chase' ? 1 : this.bram.state === 'suspicious' || this.bram.state === 'search' ? 0.6 : 0);
@@ -345,9 +351,14 @@ export class Game {
       if (t.sprinting) this.noiseAt(t.x, t.z, BRAM.hearSprint, 0.5);
       if (this.channel && this.channel.active) this.noiseAt(t.x, t.z, BRAM.hearChannel, 0.7);
     }
-    // The oven's heat zone hisses even when nobody channels.
+    // The oven's heat zone hisses even when nobody channels — but a
+    // HIDDEN turkey is still and silent, so it makes no hiss. Without
+    // this, a turkey hiding in the oven cover broadcasts its own position
+    // every 0.5 s and Bram camps on top of it forever: a deadlock where
+    // the turkey cannot leave (Bram is within 5 m) and Bram never leaves
+    // (he keeps hearing the hiss).
     this._heatT -= dt;
-    if (!this.missions.oven && this._heatT <= 0) {
+    if (!this.missions.oven && !t.hidden && this._heatT <= 0) {
       this._heatT = 0.5;
       if (distance(t.x, t.z, OVEN_HEAT.x, OVEN_HEAT.z) < OVEN_HEAT.r) {
         this.noiseAt(t.x, t.z, BRAM.hearOvenHeat, 0.3);
@@ -600,6 +611,7 @@ export class Game {
       knifeState: this.knifeState,
       cageOpen: this.cageOpen,
       sightLine: line,
+      won: this.state === 'won',
     };
   }
 
@@ -634,6 +646,8 @@ export class Game {
           alert: +this.bram.bb.alertness.toFixed(2),
           canSee: this.bram.bb.canSee,
           missions: this.missionsDone(),
+          cat: [+this.cat.x.toFixed(1), +this.cat.z.toFixed(1)],
+          catMode: this.cat.mode,
         });
       }
       if (this.state !== 'playing') break;
@@ -665,6 +679,9 @@ export class Game {
       bramStates: counts,
       transitions: this.runTransitions.length,
       transitionsPerSecond: +(this.runTransitions.length / Math.max(1, this.time)).toFixed(3),
+      catMeows: this.catMeows,
+      catStalks: this.catStalks,
+      catDashes: this.catDashes,
       trace: this.trace,
     };
   }

@@ -214,8 +214,10 @@ export class WorldRenderer {
   build(layout) {
     const s = this.scene;
     // --- lights ---
-    s.add(new THREE.AmbientLight(0xffe8c8, 0.55));
+    this.ambientLight = new THREE.AmbientLight(0xffe8c8, 0.55);
+    s.add(this.ambientLight);
     const sun = new THREE.DirectionalLight(0xffe0b8, 1.6);
+    this.sunLight = sun;
     sun.position.set(6, 20, 24);
     sun.target.position.set(12, 0, 8);
     sun.castShadow = true;
@@ -237,6 +239,12 @@ export class WorldRenderer {
     const winLight = new THREE.PointLight(0xffb060, 6, 8, 2);
     winLight.position.set(13, 2.5, 3);
     s.add(winLight);
+    // Celebration light: dark until the turkey wins, then a warm golden
+    // wash over the middle of the room where the freed turkeys celebrate
+    // — the win shot must read bright, not dusk-dark.
+    this.winLight = new THREE.PointLight(0xffd23e, 0, 16, 1.6);
+    this.winLight.position.set(19, 3.5, 7);
+    s.add(this.winLight);
 
     // --- floor + rug ---
     const floor = new THREE.Mesh(
@@ -399,11 +407,13 @@ export class WorldRenderer {
       this.doorPanel = panel;
     }
 
-    // Corn pickups.
+    // Corn pickups — scaled up 1.35x so they read at a glance, not only
+    // when looked for: they are the game's score pickups.
     for (const c of layout.corn) {
       const g = this.groups.corn.clone();
       g.position.set(c.x, 0, c.z);
       g.rotation.y = Math.random() * Math.PI;
+      g.scale.setScalar(1.35);
       s.add(g);
       this.cornMeshes.push(g);
     }
@@ -519,6 +529,22 @@ export class WorldRenderer {
     this.catAlert.add(bangDot);
     this.catAlert.visible = false;
     s.add(this.catAlert);
+    // "?" above the cat while it STALKS (crouching, creeping): a torus
+    // arc + dot, amber — the stalk reads at a glance, distinct from the
+    // red "!" of the alert.
+    this.catStalk = new THREE.Group();
+    const qArc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.13, 0.035, 8, 14, 4.4),
+      new THREE.MeshBasicMaterial({ color: 0xffb020 }),
+    );
+    qArc.position.y = 0.14;
+    qArc.rotation.z = 0.6;
+    const qDot = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.03), new THREE.MeshBasicMaterial({ color: 0xffb020 }));
+    qDot.position.y = -0.12;
+    this.catStalk.add(qArc);
+    this.catStalk.add(qDot);
+    this.catStalk.visible = false;
+    s.add(this.catStalk);
 
     // --- Thanksgiving in progress: the table is being set ---
     // All of these are visual dressing on top of the table (the table's
@@ -546,16 +572,19 @@ export class WorldRenderer {
     pin.rotation.z = Math.PI / 2;
     addProp(pin, 6.5, 1.09, 5.5, 0.5);
     // Serving platter with the roast, a small pumpkin, stacked plates.
-    addProp(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.06, 20), gold), 9.6, 1.04, 5.6);
+    // The roast is the centrepiece of the Thanksgiving table: bigger,
+    // with a warm glow so it reads at a glance from the top-down camera.
+    addProp(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.42, 0.06, 20),
+      new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.35, metalness: 0.3, emissive: 0x3a2408, emissiveIntensity: 0.6 })), 9.6, 1.04, 5.6);
     const roast = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 14, 10),
-      new THREE.MeshStandardMaterial({ color: 0x7a4a20, roughness: 0.75 }),
+      new THREE.SphereGeometry(0.32, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x8a5424, roughness: 0.7, emissive: 0x2a1408, emissiveIntensity: 0.5 }),
     );
     roast.scale.set(1.4, 0.55, 1);
-    addProp(roast, 9.6, 1.1, 5.6);
-    const tablePumpkin = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), pumpkinMat);
+    addProp(roast, 9.6, 1.12, 5.6);
+    const tablePumpkin = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), pumpkinMat);
     tablePumpkin.scale.y = 0.8;
-    addProp(tablePumpkin, 9.7, 1.16, 6.6);
+    addProp(tablePumpkin, 9.7, 1.18, 6.6);
     const plate1 = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.04, 18), cream);
     addProp(plate1, 7.2, 1.03, 5.4);
     const plate2 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.04, 18), cream);
@@ -569,11 +598,11 @@ export class WorldRenderer {
     // Floor dressing, tucked against the walls: a pumpkin by the oven,
     // a flour sack on the west wall, firewood for the oven, a basket of
     // apples in the south-east corner, a doormat at the back door.
-    const floorPumpkin = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), pumpkinMat);
+    const floorPumpkin = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), pumpkinMat);
     floorPumpkin.scale.y = 0.8;
-    addProp(floorPumpkin, 0.85, 0.26, 3.4);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 8), woodMid);
-    addProp(stem, 0.85, 0.55, 3.4);
+    addProp(floorPumpkin, 0.85, 0.34, 3.4);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 8), woodMid);
+    addProp(stem, 0.85, 0.72, 3.4);
     const sack = new THREE.Mesh(
       new THREE.SphereGeometry(0.42, 12, 10),
       new THREE.MeshStandardMaterial({ color: 0xd8c9a8, roughness: 0.95 }),
@@ -723,13 +752,16 @@ export class WorldRenderer {
   update(realDt, st) {
     const { turkey, bram, cat, ovenOn, time, feel, channel, doorUnlocked, bramPrints } = st;
     // Si Kucing: position + facing from the sim, bob while walking, cone
-    // follows its facing (orange while patrolling, red while staring).
+    // follows its facing (orange while patrolling, AMBER while stalking,
+    // red while staring). A stalking cat crouches low (squashed body) and
+    // a dashing one stretches; the "?" floats above it while it stalks.
     if (cat && this.catGroup) {
       const cg = this.catGroup;
       cg.position.set(cat.x, 0, cat.z);
       cg.rotation.y = cat.facing;
       const catAmp = cat.speed > 0.1 ? 1 : 0;
       cg.position.y = 0.03 * Math.abs(Math.sin(time * 9)) * catAmp;
+      cg.scale.set(1, cat.mode === 'stalk' ? 0.62 : cat.mode === 'dash' ? 0.85 : 1, cat.mode === 'dash' ? 1.25 : 1);
       const catRange = 4.5;
       const half = 0.55;
       const seg = 16;
@@ -746,10 +778,20 @@ export class WorldRenderer {
       this.catCone.position.set(cat.x, 0.05, cat.z);
       this.catCone.rotation.y = cat.facing;
       const alerted = cat.mode === 'alert';
-      this.catCone.material.color.setHex(alerted ? 0xff3b2e : 0xff9a2e);
-      this.catCone.material.opacity = alerted ? 0.32 : 0.16;
+      const stalking = cat.mode === 'stalk' || cat.mode === 'dash';
+      this.catCone.material.color.setHex(alerted ? 0xff3b2e : stalking ? 0xff7a00 : 0xff9a2e);
+      this.catCone.material.opacity = alerted ? 0.32 : stalking ? 0.24 : 0.16;
       this.catAlert.visible = alerted;
       this.catAlert.position.set(cat.x, 1.05 + Math.sin(time * 4) * 0.05, cat.z);
+      this.catStalk.visible = cat.mode === 'stalk';
+      this.catStalk.position.set(cat.x, 1.0 + Math.sin(time * 4) * 0.05, cat.z);
+    }
+    // Win celebration light: the room brightens the moment the turkey
+    // escapes, so the celebration reads in the win still.
+    if (this.winLight) {
+      this.winLight.intensity = st.won ? 26 : 0;
+      this.ambientLight.intensity = st.won ? 0.9 : 0.55;
+      this.sunLight.intensity = st.won ? 2.1 : 1.6;
     }
     // Oven steam: alive while the oven still burns, dead once sabotaged.
     if (this.steamGroup) {

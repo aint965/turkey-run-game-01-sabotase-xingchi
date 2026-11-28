@@ -17,28 +17,28 @@ export const TURKEY = {
 
 export const BRAM = {
   patrol: 1.7,
-  suspicious: 2.4,
-  chase: 4.3,
-  search: 2.2,
+  suspicious: 2.7,
+  chase: 4.5,
+  search: 2.4,
   catchDist: 0.95,
-  visionPatrol: 7.5,
+  visionPatrol: 8.0,
   visionSuspicious: 9.5,
   visionChase: 11.0,
   visionSearch: 9.5,
-  // A lantern beam, not a radar dish: 0.65 rad half-angle (~74° total).
+  // A lantern beam, not a radar dish: 0.72 rad half-angle (~82° total).
   // The turkey can cross behind him; the chase vision stays wide.
-  coneHalf: 0.65,
+  coneHalf: 0.72,
   // Hearing: sprinting and channeling make noise; walking is quiet.
   // The radii are the game's tension dial: big enough that Bram is pulled
   // in when he is in the same area, small enough that a well-timed run
   // across the room does not summon him from the far side.
   hearSprint: 6.0,
-  hearChannel: 7.0,
+  hearChannel: 8.0,
   hearOvenHeat: 4.0,
   // Reaction delay after first sighting, and the slowest state change.
-  reactDelay: 0.35,
+  reactDelay: 0.25,
   minStateTime: 0.4,
-  loseSightToSearch: 2.5,
+  loseSightToSearch: 2.0,
   searchLookTime: 1.2,
   searchMaxTime: 12,
 };
@@ -108,18 +108,28 @@ export const PATROL = [
   [19, 9],
   [12, 11],
   [4, 10],
+  [5, 5],
   [6, 3],
+  [16, 2],
 ];
 
-// Si Kucing — ancaman kedua. Patroli loop tetap di tengah dapur (meja ke
-// peti), kerucut pandang kecil; kalau dia melihat kalkun, dia mengeong
-// dan Bram langsung tahu posisi kalkun. Deterministik: waypoint tetap,
-// tanpa RNG.
-export const CAT_PATROL = [
+// Si Kucing — ancaman kedua. Dua loop patroli yang BERGANTIAN (loop A di
+// tengah dapur meja→peti, loop B di sisi utara oven→pantry), plus pola
+// kedua: mengintai — dia menunduk dan merayap ke arah kalkun, lalu
+// menerkam cepat kalau cukup dekat. Deterministik: waypoint tetap, timer
+// berbasis waktu sim, tanpa RNG.
+export const CAT_PATROL_A = [
   [10.5, 4],
   [15, 4],
   [15, 8.5],
   [10.5, 8.5],
+];
+
+export const CAT_PATROL_B = [
+  [3.5, 5],
+  [8, 3],
+  [14, 3],
+  [18, 5],
 ];
 
 export const CAT = {
@@ -129,6 +139,16 @@ export const CAT = {
   alertTime: 1.0,
   cooldown: 3.0,
   alertBoost: 0.45,
+  // Stalk: every 22 s of sim time the cat crouches and creeps toward the
+  // turkey for up to 4 s; within 2.5 m it dashes at 3.4 m/s for up to
+  // 1.2 s, and a touch (0.7 m) is a meow that alerts Bram.
+  stalkInterval: 22,
+  stalkDuration: 5,
+  stalkSpeed: 0.9,
+  dashSpeed: 3.4,
+  dashTime: 1.2,
+  dashRange: 3.0,
+  touchDist: 0.7,
 };
 
 export const START = { x: 2, z: 13.5 };

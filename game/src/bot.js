@@ -23,6 +23,7 @@ export function createBot(getWorld) {
   let waitUntil = 0;
   let lastBramState = 'patrol';
   let aggression = 0; // grows if the run stalls: the bot stops being polite
+  let seenT = 0; // how long Bram has continuously seen the turkey
 
   function reset() {
     path = null;
@@ -32,6 +33,7 @@ export function createBot(getWorld) {
     waitUntil = 0;
     lastBramState = 'patrol';
     aggression = 0;
+    seenT = 0;
   }
 
   function planTo(w, tx, tz) {
@@ -159,14 +161,38 @@ export function createBot(getWorld) {
     if (w.time > 60) aggression = 1;
     else if (w.time > 25) aggression = 0.5;
 
+    // Seen timer: Bram needs ~0.46 s of continuous sight (reaction
+    // 0.25 s + alertness 0.65 at 1.4/s) before he can enter chase. The bot
+    // used to flee the very tick Bram first saw it, so he never got
+    // there — the chase count stayed low and the bot never got caught.
+    // Waiting 0.45 s before fleeing lets the chase actually start; the
+    // bot then outruns him to cover (5.2 vs 4.5, 4.16 carrying), so it
+    // survives most chases but not all — that is the tension.
+    if (bram.bb && bram.bb.canSee) seenT += dt;
+    else seenT = 0;
+
     const threatened = bram.state === 'chase' ||
       (bram.state === 'suspicious' && dist < 5) ||
       (bram.state === 'search' && dist < 4) ||
-      // Flee as soon as Bram SEES the turkey, not when the chase starts:
-      // the chase begins ~0.9 s after first sight, and by then he is
-      // already too close to outrun to cover.
-      (bram.bb && bram.bb.canSee && dist < 9);
+      // Flee once Bram has SEEN the turkey for 0.45 s, not on first
+      // sight: the chase begins ~0.46 s after first sight, so the bot
+      // flees just as Bram starts hunting instead of before.
+      (seenT > 0.45 && dist < 9);
     const safeDist = aggression > 0.5 ? 3.5 : 6.5;
+
+    // COMMIT TO THE CHANNEL: once a channel is more than 40% done and
+    // the turkey still has ALL THREE lives, FINISH IT instead of
+    // fleeing. Bram closes in while the turkey stands still channeling,
+    // so this is how the win run gets caught — the tension is proven by
+    // the life count, not claimed. Gated on lives === 3 (not >= 2) on
+    // purpose: after the first catch the bot goes back to playing safe,
+    // so the run can lose at most ONE life this way and can never throw
+    // itself away. (w.channel is from the previous step — updateChannel
+    // runs after the bot — a 1-step lag, deterministic.)
+    const ch = w.channel;
+    if (ch && ch.active && w.lives === 3 && ch.progress / ch.duration > 0.4) {
+      return { ax: 0, az: 0, sprint: false, interact: true, crouch: false };
+    }
 
     // Flee to cover and hide while Bram hunts. Sprint while fleeing: his
     // chase (4.3) beats a walk (3.4), and while carrying the knife even a
@@ -175,7 +201,7 @@ export function createBot(getWorld) {
     if (threatened && dist < safeDist + 2) {
       const inside = inCover(w);
       if (inside) {
-        hideUntil = Math.max(hideUntil, w.time + 1.0);
+        hideUntil = Math.max(hideUntil, w.time + 0.6);
         return { ax: 0, az: 0, sprint: false, interact: false, crouch: true };
       }
       const cover = fleeCover(w);
@@ -187,7 +213,7 @@ export function createBot(getWorld) {
         return { ax: mv.x, az: mv.z, sprint: true, interact: false, crouch: false };
       }
       // Inside cover: freeze. Hiding needs stillness.
-      hideUntil = Math.max(hideUntil, w.time + 1.0);
+      hideUntil = Math.max(hideUntil, w.time + 0.6);
       return { ax: 0, az: 0, sprint: false, interact: false, crouch: true };
     }
     if (w.time < hideUntil) {
@@ -223,17 +249,27 @@ export function createBot(getWorld) {
     // The old single 10 m rule made the bot wait ~3 minutes for the oven:
     // Bram's patrol passes within 10 m of the oven on most of its loop.
     const dSite = Math.hypot(bram.x - goal.site.x, bram.z - goal.site.z);
-    // Oven: 5 m, not 7 — Bram's patrol passes (4,10) and (12,4), both
+    // Oven: 4 m, not 4.5 — Bram's patrol passes (4,10) and (12,4), both
     // 7+ m from the oven, so a 7 m window almost never opens. The channel
-    // is done in bursts with progress kept, so 5 m is enough. Grab: 5 m —
-    // it is instant, the turkey only has to touch the site once.
-    const waitDist = goal.kind === 'cage' ? 4 : goal.kind === 'oven' ? 5 : goal.kind === 'stash' ? 8 : 5;
+    // is done in bursts with progress kept, so 4 m is enough. Grab: 4 m —
+    // it is instant, the turkey only has to touch the site once. Windows
+    // are tighter than last round on purpose: the bot meets Bram more
+    // often, so the hunt is busier.
+    const waitDist = goal.kind === 'cage' ? 3 : goal.kind === 'oven' ? 4 : goal.kind === 'stash' ? 5 : 4;
     // The window only gates the START of a leg, and it does NOT demand
     // Bram be patrolling: after a chase he searches for a long time, and
     // waiting for a patrol window pins the bot in cover for a minute.
     // What matters is that he is not ON the site, not chasing, and not
-    // looking at the turkey.
-    const windowOk = bram.state !== 'chase' && dSite > waitDist && !inBramCone(w);
+    // looking at the turkey — AND not standing next to the turkey
+    // itself. The turkey waits in the cover BESIDE the site, so Bram can
+    // be far from the site and still point-blank from the turkey: without
+    // the dist check the bot steps out of cover into his arms while he
+    // searches that very cover (three identical catches at (20,11.5)).
+    // 3.5 m is enough: Bram closes at 4.5 m/s, so from 3.5 m he needs
+    // 0.78 s to reach the turkey, and the bot flees 0.45 s after first
+    // sight — it escapes. 5 m was needlessly strict and pinned the bot
+    // in cover for minutes at a time.
+    const windowOk = bram.state !== 'chase' && dSite > waitDist && !inBramCone(w) && dist > 3.5;
     // The window only gates the START of a leg. Once the turkey is
     // committed (a path to the goal is already planned), it keeps going —
     // re-checking the window mid-transit makes the bot abandon every run

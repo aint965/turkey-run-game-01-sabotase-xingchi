@@ -182,7 +182,7 @@ export function updateBram(bram, turkey, ctx, dt, events) {
   // patrol and suspicious forever after one glimpse, because the
   // suspicious entry needs only alertness >= 0.35 and it never falls).
   if (bb.canSee) bb.alertness = Math.min(1, bb.alertness + 1.4 * dt);
-  else bb.alertness = Math.max(0, bb.alertness - 0.12 * dt);
+  else bb.alertness = Math.max(0, bb.alertness - 0.20 * dt);
 
   // --- reaction delay: he needs a beat to believe his eyes ---
   if (bb.canSee && bram.reactionTimer <= 0 && bram.state !== 'chase') {
@@ -191,6 +191,14 @@ export function updateBram(bram, turkey, ctx, dt, events) {
   if (bram.reactionTimer > 0) bram.reactionTimer -= dt;
 
   const canChange = bram.stateTime >= BRAM.minStateTime;
+
+  // A fresh loud noise (channeling, sprinting) while SEARCHING pulls
+  // Bram out of his search list to investigate it: otherwise the oven
+  // channel — 3 s of noise — is ignored while he searches elsewhere,
+  // and he never arrives during the channel.
+  if (bram.state === 'search' && bb.heardAt && bb.alertness >= 0.5 && time - bb.heardTime < 1.5) {
+    setState(bram, 'suspicious', time, 'heard-while-searching');
+  }
 
   // --- stuck guard: no progress toward the waypoint for ~2 s ---
   const moved = Math.hypot(bram.x - bram.lastX, bram.z - bram.lastZ);
@@ -220,7 +228,7 @@ export function updateBram(bram, turkey, ctx, dt, events) {
   // --- the FSM ---
   if (bram.state === 'patrol') {
     bram.speed = BRAM.patrol;
-    if (canChange && bb.canSee && bram.reactionTimer <= 0 && bb.alertness >= 0.75) {
+    if (canChange && bb.canSee && bram.reactionTimer <= 0 && bb.alertness >= 0.68) {
       setState(bram, 'chase', time, 'spotted');
       events.onSpotted?.();
     } else if (canChange && (bb.alertness >= 0.35 || (bb.heardAt && time - bb.heardTime < 3))) {
@@ -236,7 +244,7 @@ export function updateBram(bram, turkey, ctx, dt, events) {
     }
   } else if (bram.state === 'suspicious') {
     bram.speed = BRAM.suspicious;
-    if (canChange && bb.canSee && bram.reactionTimer <= 0 && bb.alertness >= 0.75) {
+    if (canChange && bb.canSee && bram.reactionTimer <= 0 && bb.alertness >= 0.68) {
       setState(bram, 'chase', time, 'spotted');
       events.onSpotted?.();
     } else {
@@ -303,7 +311,7 @@ export function updateBram(bram, turkey, ctx, dt, events) {
   } else if (bram.state === 'search') {
     bram.speed = BRAM.search;
     bram.searchTimer += dt;
-    if (canChange && bb.canSee && bram.reactionTimer <= 0 && bb.alertness >= 0.75) {
+    if (canChange && bb.canSee && bram.reactionTimer <= 0 && bb.alertness >= 0.68) {
       setState(bram, 'chase', time, 'spotted-again');
       events.onSpotted?.();
     } else if (bram.searchTimer > BRAM.searchMaxTime || bram.searchIdx >= bram.searchList.length) {
