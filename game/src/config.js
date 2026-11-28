@@ -105,10 +105,31 @@ export const COVER = [
 export const PATROL = [
   [12, 4],
   [17, 7],
+  [19, 9],
   [12, 11],
   [4, 10],
   [6, 3],
 ];
+
+// Si Kucing — ancaman kedua. Patroli loop tetap di tengah dapur (meja ke
+// peti), kerucut pandang kecil; kalau dia melihat kalkun, dia mengeong
+// dan Bram langsung tahu posisi kalkun. Deterministik: waypoint tetap,
+// tanpa RNG.
+export const CAT_PATROL = [
+  [10.5, 4],
+  [15, 4],
+  [15, 8.5],
+  [10.5, 8.5],
+];
+
+export const CAT = {
+  speed: 1.3,
+  vision: 4.5,
+  coneHalf: 0.55,
+  alertTime: 1.0,
+  cooldown: 3.0,
+  alertBoost: 0.45,
+};
 
 export const START = { x: 2, z: 13.5 };
 export const DOOR = { x: 20.5, z: 0.75 };

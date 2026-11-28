@@ -11,7 +11,7 @@
 // The bot plans with the same A* the game uses and re-plans when Bram's
 // state changes or the target moves. It never reads the renderer's state.
 
-import { SITES, COVER, BRAM } from './config.js';
+import { SITES, COVER, BRAM, TURKEY } from './config.js';
 import { findPath } from './level.js';
 
 export function createBot(getWorld) {
@@ -92,19 +92,21 @@ export function createBot(getWorld) {
     return best;
   }
 
-  // Flee cover: the one the turkey can reach BEFORE Bram reaches the
-  // turkey. Time-to-cover (sprint 5.2) vs Bram's time-to-turkey (chase
-  // 4.3). A far cover Bram is far from is useless if he catches the turkey
-  // on the way there — the nearest reachable cover wins.
+  // Flee cover: the one the turkey reaches clearly before Bram could
+  // reach it. The margin is Bram's time to the COVER at chase speed
+  // (4.3) minus the turkey's time to the cover at ITS sprint speed —
+  // 4.16 while carrying the knife (0.8x), 5.2 otherwise. The old code
+  // always used 5.2, so a knife-carrying turkey picked covers it could
+  // not reach in time.
   function fleeCover(w) {
-    const dist = Math.hypot(w.bram.x - w.turkey.x, w.bram.z - w.turkey.z);
-    const bramTime = dist / 4.3;
+    const sprintSpeed = w.carryingKnife ? TURKEY.sprint * TURKEY.carryMul : TURKEY.sprint;
     let best = null, bestD = Infinity;
     let fallback = null, fallbackMargin = -Infinity;
     for (const c of COVER) {
       const dT = Math.hypot(c.x - w.turkey.x, c.z - w.turkey.z);
-      const margin = bramTime - dT / 5.2;
-      if (margin > 0 && dT < bestD) { bestD = dT; best = c; }
+      const dB = Math.hypot(c.x - w.bram.x, c.z - w.bram.z);
+      const margin = dB / 4.3 - dT / sprintSpeed;
+      if (margin > 0.5 && dT < bestD) { bestD = dT; best = c; }
       if (margin > fallbackMargin) { fallbackMargin = margin; fallback = c; }
     }
     return best || fallback;
@@ -150,9 +152,12 @@ export function createBot(getWorld) {
       path = null;
       pathTarget = null;
     }
-    // Anti-stall: after 3 minutes, stop waiting for perfect safety.
-    if (w.time > 180) aggression = 1;
-    else if (w.time > 120) aggression = 0.5;
+    // Anti-stall: after 25 seconds, stop waiting for perfect safety.
+    // Bolder earlier means more encounters with Bram (more hunting
+    // transitions) while the siteBlocked guard still prevents charging
+    // into a camped site.
+    if (w.time > 60) aggression = 1;
+    else if (w.time > 25) aggression = 0.5;
 
     const threatened = bram.state === 'chase' ||
       (bram.state === 'suspicious' && dist < 5) ||
@@ -210,35 +215,80 @@ export function createBot(getWorld) {
     if (!goal) return { ax: 0, az: 0, sprint: false, interact: false, crouch: false };
 
     // Safe window: before starting a mission leg, Bram must be patrolling,
-    // far from the SITE, and not looking at the turkey. The old rule also
-    // demanded Bram be 10 m from the turkey — unachievable from the middle
-    // of the room, so the bot waited in the centre forever. What matters is
-    // his cone and his distance to the site, not his distance to the turkey.
+    // far from the SITE, and not looking at the turkey. The distance is
+    // per-leg, not one global 10 m: the cages have cover 2.6 m away and a
+    // 2 s channel, so a 4 m window is enough (the channel is done in
+    // bursts — progress is kept when the bot breaks off to hide). The
+    // oven (3 s, cover right beside it) takes 7 m, the knife stash 8 m.
+    // The old single 10 m rule made the bot wait ~3 minutes for the oven:
+    // Bram's patrol passes within 10 m of the oven on most of its loop.
     const dSite = Math.hypot(bram.x - goal.site.x, bram.z - goal.site.z);
-    const waitDist = goal.kind === 'stash' ? 12 : 10;
-    const windowOk = bram.state === 'patrol' && dSite > waitDist && !inBramCone(w);
+    // Oven: 5 m, not 7 — Bram's patrol passes (4,10) and (12,4), both
+    // 7+ m from the oven, so a 7 m window almost never opens. The channel
+    // is done in bursts with progress kept, so 5 m is enough. Grab: 5 m —
+    // it is instant, the turkey only has to touch the site once.
+    const waitDist = goal.kind === 'cage' ? 4 : goal.kind === 'oven' ? 5 : goal.kind === 'stash' ? 8 : 5;
+    // The window only gates the START of a leg, and it does NOT demand
+    // Bram be patrolling: after a chase he searches for a long time, and
+    // waiting for a patrol window pins the bot in cover for a minute.
+    // What matters is that he is not ON the site, not chasing, and not
+    // looking at the turkey.
+    const windowOk = bram.state !== 'chase' && dSite > waitDist && !inBramCone(w);
     // The window only gates the START of a leg. Once the turkey is
     // committed (a path to the goal is already planned), it keeps going —
     // re-checking the window mid-transit makes the bot abandon every run
     // the moment Bram drifts within 10 m, and it ends up waiting in the
     // middle of the room forever.
     const enRoute = pathTarget && Math.hypot(pathTarget.x - goal.site.x, pathTarget.z - goal.site.z) < 0.5;
-    if (goal.kind !== 'door' && !windowOk && aggression < 0.5 && !enRoute) {
-      // Already inside a cover? Stay there, crouched — do NOT walk to the
-      // cover's centre (that standing shuffle is what Bram keeps seeing).
-      if (inCover(w)) {
+    // Aggression bypasses the window — EXCEPT when Bram is standing on
+    // the site (dSite <= waitDist). Without that guard the bot charges
+    // into Bram's camp every 10 s, gets seen, flees, and re-alerts him to
+    // 1.0 — so Bram never returns to patrol and the window never opens:
+    // a perfect infinite loop. Waiting while Bram camps the site lets his
+    // alertness decay and his search end, and then the window opens.
+    const siteBlocked = dSite <= waitDist;
+    if (goal.kind !== 'door' && !windowOk && !enRoute && (aggression < 0.5 || siteBlocked)) {
+      // Hiding in a cover: stay crouched ONLY while Bram is close, chasing,
+      // looking this way, or standing on the site. If he is far away and
+      // not looking here, LEAVE the cover and go for the goal — waiting for
+      // a perfect window is what pinned the bot in cover for a minute at a
+      // time. The flee logic above is the safety net, not the window.
+      const inside = inCover(w);
+      const pinned = inside && (dist < 5 || bram.state === 'chase' || inBramCone(w) || dSite <= waitDist);
+      if (pinned) {
         return { ax: 0, az: 0, sprint: false, interact: false, crouch: true };
       }
-      // Wait in the cover Bram is farthest from, not the nearest one.
-      const cover = waitCover(w);
-      if (cover && Math.hypot(cover.x - t.x, cover.z - t.z) > 0.6) {
-        if (!pathTarget || Math.hypot(pathTarget.x - cover.x, pathTarget.z - cover.z) > 0.5) {
-          planTo(w, cover.x, cover.z);
+      if (!inside) {
+        // Wait in the cover NEXT TO the goal for the cage and oven legs
+        // (oven cover, cages cover) and for the knife grab (table cover):
+        // waiting beside the objective turns the window into a 2 m dash.
+        // The STASH is the exception — its site sits on Bram's patrol
+        // route, so waiting beside it keeps drawing him there; for the
+        // stash the bot waits in the cover farthest from Bram and dashes
+        // in only when the window is clean. If Bram is standing on the
+        // goal cover, fall back to the farthest cover.
+        let cover = null;
+        if (goal.kind === 'stash') {
+          cover = waitCover(w);
+        } else {
+          let coverD = Infinity;
+          for (const c of COVER) {
+            const d = Math.hypot(c.x - goal.site.x, c.z - goal.site.z);
+            if (d < coverD) { coverD = d; cover = c; }
+          }
+          if (cover && Math.hypot(cover.x - bram.x, cover.z - bram.z) < 4) cover = waitCover(w);
         }
-        const mv = followPath(w);
-        return { ax: mv.x, az: mv.z, sprint: false, interact: false, crouch: false };
+        if (cover && Math.hypot(cover.x - t.x, cover.z - t.z) > 0.6) {
+          if (!pathTarget || Math.hypot(pathTarget.x - cover.x, pathTarget.z - cover.z) > 0.5) {
+            planTo(w, cover.x, cover.z);
+          }
+          const mv = followPath(w);
+          return { ax: mv.x, az: mv.z, sprint: true, interact: false, crouch: false };
+        }
+        return { ax: 0, az: 0, sprint: false, interact: false, crouch: true };
       }
-      return { ax: 0, az: 0, sprint: false, interact: false, crouch: true };
+      // Inside a cover but Bram is far and not looking: fall through to
+      // the goal leg below.
     }
 
     // At the site: hold interact to channel.

@@ -17,9 +17,25 @@ function checkerTexture() {
   const g = c.getContext('2d');
   const cols = ['#c9b18c', '#b39a78'];
   const tw = 64, th = 64;
+  // Deterministic per-tile wear: a hash of the tile index tints each tile
+  // a little warmer or darker, so the floor is never a flat checkerboard.
+  const hash = (x, y) => {
+    const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
   for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) {
     g.fillStyle = cols[(x + y) % 2];
     g.fillRect(x * tw, y * th, tw, th);
+    const h = hash(x, y);
+    g.fillStyle = h < 0.5 ? `rgba(255,214,150,${0.02 + h * 0.06})` : `rgba(40,25,10,${0.02 + (h - 0.5) * 0.09})`;
+    g.fillRect(x * tw, y * th, tw, th);
+    // A worn corner on some tiles: years of feet.
+    if (h > 0.72) {
+      g.fillStyle = 'rgba(60,40,20,0.08)';
+      g.beginPath();
+      g.arc(x * tw + tw * (0.2 + h * 0.6), y * th + th * (0.2 + (1 - h) * 0.6), 12 + h * 10, 0, Math.PI * 2);
+      g.fill();
+    }
     g.fillStyle = 'rgba(0,0,0,0.05)';
     g.fillRect(x * tw, y * th, tw, 2);
     g.fillRect(x * tw, y * th, 2, th);
@@ -32,6 +48,103 @@ function checkerTexture() {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(2, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Wood grain for the wainscot: vertical streaks, deterministic.
+function woodTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#6b4a2f';
+  g.fillRect(0, 0, 128, 128);
+  for (let x = 0; x < 128; x += 4) {
+    const h = Math.sin(x * 0.7) * 0.5 + 0.5;
+    g.fillStyle = `rgba(40,22,8,${0.08 + h * 0.16})`;
+    g.fillRect(x, 0, 2, 128);
+    g.fillStyle = `rgba(214,164,110,${0.04 + (1 - h) * 0.06})`;
+    g.fillRect(x + 2, 0, 1, 128);
+  }
+  // A knot here and there.
+  for (const [kx, ky] of [[30, 40], [90, 90], [60, 15]]) {
+    g.strokeStyle = 'rgba(40,22,8,0.35)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.ellipse(kx, ky, 5, 8, 0, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 1);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Framed pictures: a painted scene, not a flat beige panel. Two variants
+// — a pumpkin still life and autumn hills — drawn once, shared.
+function pictureTexture(variant) {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 96;
+  const g = c.getContext('2d');
+  if (variant === 0) {
+    // Pumpkin still life on a table.
+    const grad = g.createLinearGradient(0, 0, 0, 96);
+    grad.addColorStop(0, '#e8c890');
+    grad.addColorStop(1, '#a87c48');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 96);
+    g.fillStyle = '#7a4a20';
+    g.fillRect(0, 66, 128, 30);
+    g.fillStyle = '#d97a1e';
+    g.beginPath();
+    g.arc(64, 52, 24, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#a34d08';
+    g.lineWidth = 2;
+    for (let i = -2; i <= 2; i++) {
+      g.beginPath();
+      g.arc(64 + i * 8, 52, 24, -0.5, 0.5);
+      g.stroke();
+    }
+    g.strokeStyle = '#4a6a20';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(64, 28);
+    g.lineTo(64, 18);
+    g.stroke();
+    g.fillStyle = '#c22e2e';
+    g.beginPath();
+    g.arc(28, 58, 8, 0, Math.PI * 2);
+    g.arc(100, 60, 7, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    // Autumn hills under a low sun.
+    const grad = g.createLinearGradient(0, 0, 0, 96);
+    grad.addColorStop(0, '#f2b25c');
+    grad.addColorStop(0.6, '#e08a4a');
+    grad.addColorStop(1, '#8a5a30');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 96);
+    g.fillStyle = '#ffd98a';
+    g.beginPath();
+    g.arc(96, 26, 12, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#6a4a1e';
+    g.beginPath();
+    g.moveTo(0, 70);
+    g.quadraticCurveTo(40, 44, 80, 66);
+    g.quadraticCurveTo(110, 78, 128, 64);
+    g.lineTo(128, 96);
+    g.lineTo(0, 96);
+    g.fill();
+    g.fillStyle = '#4a3410';
+    g.fillRect(34, 46, 4, 18);
+    g.beginPath();
+    g.arc(36, 42, 12, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -119,6 +232,11 @@ export class WorldRenderer {
     this.doorLight = new THREE.PointLight(0x7dff8a, 0, 7, 2);
     this.doorLight.position.set(20.5, 2.0, 2.0);
     s.add(this.doorLight);
+    // Warm evening light through the window: a second warm point so the
+    // north side of the room is not flat.
+    const winLight = new THREE.PointLight(0xffb060, 6, 8, 2);
+    winLight.position.set(13, 2.5, 3);
+    s.add(winLight);
 
     // --- floor + rug ---
     const floor = new THREE.Mesh(
@@ -138,9 +256,9 @@ export class WorldRenderer {
     rug.receiveShadow = true;
     s.add(rug);
 
-    // --- walls (muted plaster, dark wood wainscot) ---
+    // --- walls (muted plaster, dark wood wainscot with grain) ---
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xd9c9a8, roughness: 0.95 });
-    const wainsMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.85 });
+    const wainsMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.85 });
     const mkWall = (w, h, d, x, y, z) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
       m.position.set(x, y, z);
@@ -172,9 +290,24 @@ export class WorldRenderer {
     s.add(winFrame);
     // Re-add the glowing pane in front of the frame's hole.
     win.position.z = 0.53;
+    // Window mullions: a cross of dark wood, so the pane reads as a
+    // window instead of a blank beige rectangle.
+    const mullV = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07, 1.4, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x4a2f1d, roughness: 0.8 }),
+    );
+    mullV.position.set(13, 1.9, 0.55);
+    s.add(mullV);
+    const mullH = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.07, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x4a2f1d, roughness: 0.8 }),
+    );
+    mullH.position.set(13, 1.9, 0.55);
+    s.add(mullH);
 
-    // Wall pictures (seeded decoration) — a dark frame behind a warm
-    // panel, so they read as framed pictures instead of flat green blobs.
+    // Wall pictures (seeded decoration) — painted scenes in dark frames.
+    const picTex = [pictureTexture(0), pictureTexture(1)];
+    let picIdx = 0;
     for (const d of layout.deco) {
       if (d.kind !== 'picture') continue;
       const frame = new THREE.Mesh(
@@ -185,8 +318,9 @@ export class WorldRenderer {
       s.add(frame);
       const pic = new THREE.Mesh(
         new THREE.PlaneGeometry(d.w, d.w * 0.7),
-        new THREE.MeshStandardMaterial({ color: 0xc9a86a, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({ map: picTex[picIdx % 2], roughness: 0.9 }),
       );
+      picIdx++;
       pic.position.set(d.x, 2.1, 0.53);
       s.add(pic);
     }
@@ -202,11 +336,12 @@ export class WorldRenderer {
       s.add(stain);
     }
 
-    // Hanging pot rail near the oven — copper pots, so they read as pots
-    // instead of a dark smudge on the wall.
+    // Hanging pot rail near the oven — copper pots. Metalness stays low:
+    // bare metal with no environment map renders black, so the copper
+    // reads through a warm colour and a little emissive instead.
     const rail = new THREE.Mesh(
       new THREE.CylinderGeometry(0.04, 0.04, 3, 8),
-      new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.5, metalness: 0.3 }),
     );
     rail.rotation.z = Math.PI / 2;
     rail.position.set(8, 2.6, 2.0);
@@ -214,7 +349,7 @@ export class WorldRenderer {
     for (let i = 0; i < 3; i++) {
       const pot = new THREE.Mesh(
         new THREE.CylinderGeometry(0.22, 0.16, 0.3, 12),
-        new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.35, metalness: 0.8 }),
+        new THREE.MeshStandardMaterial({ color: 0xc87a3a, roughness: 0.4, metalness: 0.3, emissive: 0x3a1f08, emissiveIntensity: 0.5 }),
       );
       pot.position.set(7 + i * 1.0, 2.35, 2.0);
       pot.castShadow = true;
@@ -302,6 +437,202 @@ export class WorldRenderer {
     this.knifeGroup.position.set(8, 1.06, 6);
     this.knifeGroup.rotation.set(0, 0.6, 0);
     s.add(this.knifeGroup);
+    // The blade must read as STEEL: the GLB's steel (metalness 0.9) has
+    // no environment map to reflect, so it renders near-black. Swap it
+    // for a bright low-metal steel with a self-lit sheen, and lay a thin
+    // white glint strip along the blade's top edge — measured from the
+    // blade's own bounding box, so it lands right whatever the orientation.
+    this.knifeGroup.updateMatrixWorld(true);
+    const blade = this.knifeGroup.getObjectByName('knife_blade');
+    if (blade) {
+      const steel = new THREE.MeshStandardMaterial({
+        color: 0xeef2f6, metalness: 0.35, roughness: 0.2,
+        emissive: 0x9aa7b4, emissiveIntensity: 0.35,
+      });
+      blade.material = steel;
+      const tip = this.knifeGroup.getObjectByName('knife_tip');
+      if (tip) tip.material = steel;
+      const bb = new THREE.Box3().setFromObject(blade);
+      const size = new THREE.Vector3();
+      bb.getSize(size);
+      const center = new THREE.Vector3();
+      bb.getCenter(center);
+      const longZ = size.z >= size.x;
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(longZ ? 0.035 : size.x, 0.02, longZ ? size.z : 0.035),
+        new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      );
+      const local = this.knifeGroup.worldToLocal(center.clone());
+      strip.position.set(local.x, local.y + size.y / 2 + 0.006, local.z);
+      this.knifeGroup.add(strip);
+    }
+
+    // --- Si Kucing: a small dark-grey cat from primitives ---
+    this.catGroup = new THREE.Group();
+    const catMat = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.9 });
+    const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), catMat);
+    catBody.scale.set(1, 0.75, 1.6);
+    catBody.position.y = 0.22;
+    catBody.castShadow = true;
+    this.catGroup.add(catBody);
+    const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), catMat);
+    catHead.position.set(0, 0.42, 0.42);
+    catHead.castShadow = true;
+    this.catGroup.add(catHead);
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.13, 8), catMat);
+      ear.position.set(sx * 0.09, 0.58, 0.4);
+      this.catGroup.add(ear);
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.03, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0x7dff8a }),
+      );
+      eye.position.set(sx * 0.06, 0.45, 0.56);
+      this.catGroup.add(eye);
+    }
+    const catTail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.5, 8), catMat);
+    catTail.position.set(0, 0.4, -0.5);
+    catTail.rotation.x = -0.9;
+    this.catGroup.add(catTail);
+    const catChest = new THREE.Mesh(
+      new THREE.SphereGeometry(0.13, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.9 }),
+    );
+    catChest.scale.set(1, 1.2, 0.6);
+    catChest.position.set(0, 0.24, 0.38);
+    this.catGroup.add(catChest);
+    s.add(this.catGroup);
+    // Cat vision cone (small, orange; red while it stares at the turkey).
+    this.catCone = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    this.catCone.position.y = 0.05;
+    s.add(this.catCone);
+    // "!" above the cat while it is alerting Bram.
+    this.catAlert = new THREE.Group();
+    const bangBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.28, 0.03), new THREE.MeshBasicMaterial({ color: 0xff3b2e }));
+    bangBar.position.y = 0.12;
+    const bangDot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.03), new THREE.MeshBasicMaterial({ color: 0xff3b2e }));
+    bangDot.position.y = -0.1;
+    this.catAlert.add(bangBar);
+    this.catAlert.add(bangDot);
+    this.catAlert.visible = false;
+    s.add(this.catAlert);
+
+    // --- Thanksgiving in progress: the table is being set ---
+    // All of these are visual dressing on top of the table (the table's
+    // collision rect is unchanged) and against the walls — nothing here
+    // blocks movement, so the sim, the paths and the bot are untouched.
+    const tableProps = [];
+    const woodMid = new THREE.MeshStandardMaterial({ color: 0x8a5a30, roughness: 0.85 });
+    const cream = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.9 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.35, metalness: 0.3 });
+    const pumpkinMat = new THREE.MeshStandardMaterial({ color: 0xd97a1e, roughness: 0.8 });
+    const addProp = (mesh, x, y, z, ry = 0) => {
+      mesh.position.set(x, y, z);
+      mesh.rotation.y = ry;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      s.add(mesh);
+      tableProps.push(mesh);
+      return mesh;
+    };
+    // Cutting board with dough + rolling pin (west end of the table).
+    addProp(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.45), woodMid), 6.5, 1.03, 6.5, 0.3);
+    const dough = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 16), cream);
+    addProp(dough, 6.5, 1.08, 6.5);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.55, 10), woodMid);
+    pin.rotation.z = Math.PI / 2;
+    addProp(pin, 6.5, 1.09, 5.5, 0.5);
+    // Serving platter with the roast, a small pumpkin, stacked plates.
+    addProp(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.06, 20), gold), 9.6, 1.04, 5.6);
+    const roast = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x7a4a20, roughness: 0.75 }),
+    );
+    roast.scale.set(1.4, 0.55, 1);
+    addProp(roast, 9.6, 1.1, 5.6);
+    const tablePumpkin = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), pumpkinMat);
+    tablePumpkin.scale.y = 0.8;
+    addProp(tablePumpkin, 9.7, 1.16, 6.6);
+    const plate1 = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.04, 18), cream);
+    addProp(plate1, 7.2, 1.03, 5.4);
+    const plate2 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.04, 18), cream);
+    addProp(plate2, 7.2, 1.07, 5.4);
+    // A jar of preserves.
+    const jar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.11, 0.24, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb03a2e, roughness: 0.3, metalness: 0.1 }),
+    );
+    addProp(jar, 6.3, 1.14, 5.3);
+    // Floor dressing, tucked against the walls: a pumpkin by the oven,
+    // a flour sack on the west wall, firewood for the oven, a basket of
+    // apples in the south-east corner, a doormat at the back door.
+    const floorPumpkin = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), pumpkinMat);
+    floorPumpkin.scale.y = 0.8;
+    addProp(floorPumpkin, 0.85, 0.26, 3.4);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 8), woodMid);
+    addProp(stem, 0.85, 0.55, 3.4);
+    const sack = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd8c9a8, roughness: 0.95 }),
+    );
+    sack.scale.set(1, 0.85, 1);
+    addProp(sack, 0.8, 0.32, 8.6);
+    for (let i = 0; i < 3; i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 8), woodMid);
+      log.rotation.z = Math.PI / 2;
+      addProp(log, 6.9, 0.1 + i * 0.17, 1.05);
+    }
+    const basket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.32, 0.35, 14),
+      new THREE.MeshStandardMaterial({ color: 0x8a5a30, roughness: 0.9 }),
+    );
+    addProp(basket, 22.7, 0.18, 14.4);
+    const appleMat = new THREE.MeshStandardMaterial({ color: 0xc22e2e, roughness: 0.6 });
+    for (const [ax, az] of [[-0.12, -0.08], [0.12, -0.05], [0, 0.12], [0.05, 0.02]]) {
+      const apple = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), appleMat);
+      addProp(apple, 22.7 + ax, 0.42, 14.4 + az);
+    }
+    const mat = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.03, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x5a2a20, roughness: 0.95 }),
+    );
+    mat.position.set(20.5, 0.02, 2.3);
+    mat.receiveShadow = true;
+    s.add(mat);
+    // Oven steam: three soft wisps above the chimney, alive while the
+    // oven still burns (driven by sim time, so runs stay identical).
+    this.steamGroup = new THREE.Group();
+    this.steamPuffs = [];
+    for (let i = 0; i < 3; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.2, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, depthWrite: false }),
+      );
+      puff.position.set(4.5 + (i - 1) * 0.22, 2.3 + i * 0.28, 1.0);
+      this.steamGroup.add(puff);
+      this.steamPuffs.push(puff);
+    }
+    s.add(this.steamGroup);
+    // Dust motes drifting in the window light — one Points cloud,
+    // positions from a fixed hash so the frame is identical every run.
+    const dustN = 48;
+    const dPos = new Float32Array(dustN * 3);
+    for (let i = 0; i < dustN; i++) {
+      const h1 = Math.sin(i * 127.1) * 43758.5453;
+      const h2 = Math.sin(i * 311.7) * 12543.1234;
+      const h3 = Math.sin(i * 74.7) * 9876.5432;
+      dPos[i * 3] = 10 + (h1 - Math.floor(h1)) * 6;
+      dPos[i * 3 + 1] = 1 + (h2 - Math.floor(h2)) * 2.2;
+      dPos[i * 3 + 2] = 2 + (h3 - Math.floor(h3)) * 6;
+    }
+    const dGeo = new THREE.BufferGeometry();
+    dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+    this.dust = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: 0xffd9a0, size: 0.06, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.dust.frustumCulled = false;
+    s.add(this.dust);
 
     // Freed turkeys (hidden until a cage opens).
     for (let i = 0; i < 2; i++) {
@@ -390,7 +721,54 @@ export class WorldRenderer {
 
   // --- per-frame visual sync (visual only; the sim owns the numbers) ---
   update(realDt, st) {
-    const { turkey, bram, time, feel, channel, doorUnlocked, bramPrints } = st;
+    const { turkey, bram, cat, ovenOn, time, feel, channel, doorUnlocked, bramPrints } = st;
+    // Si Kucing: position + facing from the sim, bob while walking, cone
+    // follows its facing (orange while patrolling, red while staring).
+    if (cat && this.catGroup) {
+      const cg = this.catGroup;
+      cg.position.set(cat.x, 0, cat.z);
+      cg.rotation.y = cat.facing;
+      const catAmp = cat.speed > 0.1 ? 1 : 0;
+      cg.position.y = 0.03 * Math.abs(Math.sin(time * 9)) * catAmp;
+      const catRange = 4.5;
+      const half = 0.55;
+      const seg = 16;
+      const verts = [0, 0, 0];
+      for (let i = 0; i <= seg; i++) {
+        const a = -half + (2 * half * i) / seg;
+        verts.push(Math.sin(a) * catRange, 0, Math.cos(a) * catRange);
+      }
+      const idx = [];
+      for (let i = 1; i <= seg; i++) idx.push(0, i, i + 1);
+      this.catCone.geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      this.catCone.geometry.setIndex(idx);
+      this.catCone.geometry.computeVertexNormals();
+      this.catCone.position.set(cat.x, 0.05, cat.z);
+      this.catCone.rotation.y = cat.facing;
+      const alerted = cat.mode === 'alert';
+      this.catCone.material.color.setHex(alerted ? 0xff3b2e : 0xff9a2e);
+      this.catCone.material.opacity = alerted ? 0.32 : 0.16;
+      this.catAlert.visible = alerted;
+      this.catAlert.position.set(cat.x, 1.05 + Math.sin(time * 4) * 0.05, cat.z);
+    }
+    // Oven steam: alive while the oven still burns, dead once sabotaged.
+    if (this.steamGroup) {
+      this.steamGroup.visible = !!ovenOn;
+      if (ovenOn) {
+        this.steamPuffs.forEach((p, i) => {
+          const k = (time * 0.7 + i * 0.33) % 1;
+          p.position.y = 2.3 + i * 0.28 + k * 0.5;
+          const sc = 0.7 + k * 0.7;
+          p.scale.setScalar(sc);
+          p.material.opacity = 0.16 * (1 - k);
+        });
+      }
+    }
+    // Dust motes: slow breathing drift in the window light.
+    if (this.dust) {
+      this.dust.position.y = Math.sin(time * 0.3) * 0.12;
+      this.dust.material.opacity = 0.4 + Math.sin(time * 0.5) * 0.1;
+    }
     // Turkey.
     const tg = this.turkeyGroup;
     tg.position.set(turkey.x, 0, turkey.z);

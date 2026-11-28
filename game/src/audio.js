@@ -62,28 +62,51 @@ export const sfx = (() => {
   }
 
   const PENTA = [220, 261.63, 293.66, 329.63, 392, 440, 523.25];
+  // D minor, for the tense track: darker, with a tritone stab.
+  const TENSE_NOTES = [146.83, 174.61, 220, 261.63, 293.66];
 
   function musicTick() {
     if (!ctx || muted) return;
     const bar = musicStep % 16;
-    // Bass on beats 0 and 8, a pluck on a sparse pattern.
-    if (bar === 0 || bar === 8) tone(110, 0.5, 'triangle', 0.12);
-    if (bar === 4 || bar === 12) tone(164.81, 0.4, 'triangle', 0.08);
-    if ([0, 3, 6, 10, 13].includes(bar)) {
-      const n = PENTA[(musicStep * 7 + 3) % PENTA.length];
-      tone(n, 0.35, 'sine', 0.07);
-    }
-    if (tension > 0.5 && bar % 2 === 0) {
-      tone(233.08, 0.15, 'sawtooth', 0.03);
-      if (bar % 4 === 0) noise(0.08, 0.05, 3000, 0, 2);
+    if (tension > 0.5) {
+      // TENSE TRACK — Bram is hunting: driving bass pulse, dissonant
+      // minor-second stabs, heartbeat thump under the pluck.
+      if (bar % 2 === 0) tone(98, 0.16, 'triangle', 0.11);
+      if (bar % 4 === 2) {
+        tone(233.08, 0.14, 'sawtooth', 0.035);
+        tone(246.94, 0.14, 'sawtooth', 0.035);
+      }
+      if ([0, 2, 5, 7, 10, 12, 14].includes(bar)) {
+        const n = TENSE_NOTES[(musicStep * 5 + 1) % TENSE_NOTES.length];
+        tone(n, 0.22, 'sine', 0.07);
+      }
+      if (bar === 0 || bar === 8) tone(55, 0.14, 'sine', 0.18);
+      if (bar % 4 === 0) noise(0.06, 0.04, 3000, 0, 2);
+    } else {
+      // CALM TRACK — sneaking: sparse A-minor pentatonic pluck, soft bass.
+      if (bar === 0 || bar === 8) tone(110, 0.5, 'triangle', 0.12);
+      if (bar === 4 || bar === 12) tone(164.81, 0.4, 'triangle', 0.08);
+      if ([0, 3, 6, 10, 13].includes(bar)) {
+        const n = PENTA[(musicStep * 7 + 3) % PENTA.length];
+        tone(n, 0.35, 'sine', 0.07);
+      }
     }
     musicStep++;
+  }
+
+  // Self-scheduling loop: the step length follows the track — the tense
+  // track runs faster (160 ms) than the calm one (250 ms).
+  function scheduleMusic() {
+    musicTimer = setTimeout(() => {
+      musicTick();
+      scheduleMusic();
+    }, tension > 0.5 ? 160 : 250);
   }
 
   return {
     unlock() {
       ensure();
-      if (!musicTimer) musicTimer = setInterval(musicTick, 250);
+      if (!musicTimer) scheduleMusic();
     },
     setTension(v) { tension = v; },
     toggleMute() {
@@ -117,6 +140,11 @@ export const sfx = (() => {
     hiss() { noise(0.35, 0.08, 5000, 0, 3); },
     clatter() { noise(0.15, 0.16, 3500, 0, 4); tone(1200, 0.08, 'square', 0.05); },
     cage() { noise(0.2, 0.12, 1800, 0, 2); tone(440, 0.1, 'square', 0.06, 0.05); },
+    meow() {
+      // Two-note slide, cat-like: up, then down.
+      tone(700, 0.22, 'sine', 0.12, 0, 950);
+      tone(950, 0.18, 'sine', 0.09, 0.22, 620);
+    },
     click() { tone(700, 0.05, 'sine', 0.08); },
     alert() { tone(880, 0.15, 'square', 0.08); tone(660, 0.15, 'square', 0.08, 0.12); },
   };

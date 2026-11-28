@@ -35,8 +35,10 @@
   .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     flex-direction: column; z-index: 10; background: rgba(20, 12, 6, 0.72); text-align: center; padding: 20px; }
   /* The win screen is lighter on purpose: the turkey escaping through the
-     open door and the freed turkeys celebrating must still read behind it. */
-  #screen-win { background: rgba(20, 12, 6, 0.42); }
+     open door and the freed turkeys celebrating must still read behind it.
+     Its content sits at the TOP, so the middle and bottom of the frame —
+     where the celebration happens — stay clear of the overlay. */
+  #screen-win { background: rgba(20, 12, 6, 0.42); justify-content: flex-start; padding-top: 9vh; }
   .screen h1 { font-size: 44px; color: #ffd23e; text-shadow: 0 3px 0 #7a2e0e; margin-bottom: 6px; }
   .screen h2 { font-size: 18px; color: #e8dcc0; font-weight: normal; margin-bottom: 18px; }
   .screen .panel { background: rgba(40, 26, 12, 0.92); border: 2px solid #d9a441; border-radius: 14px;
@@ -99,7 +101,7 @@
     2. <b>Sembunyikan pisau ukir</b> — ambil pisau di meja besar, bawa ke laci. Membawa pisau membuatmu lambat dan mencolok.<br>
     3. <b>Bebaskan 2 kalkun di kandang</b> — tahan E di tiap kandang 2 detik.<br>
     🌽 Jagung hanya menambah skor, <b>bukan</b> syarat menang.<br><br>
-    <b>Bram si petani selalu mengawasimu.</b> Dia patroli, curiga, mengejar, lalu menggeledah tempat sembunyimu. Lari (Shift) itu berisik — jalan pelan itu aman. Jongkok (C) di balik perabot dan diam: dia tidak bisa melihatmu.<br><br>
+    <b>Bram si petani selalu mengawasimu.</b> Dia patroli, curiga, mengejar, lalu menggeledah tempat sembunyimu. 🐱 <b>Si Kucing juga mengawasi dapur</b> — kalau dia melihatmu dan mengeong, Bram langsung datang memeriksa! Lari (Shift) itu berisik — jalan pelan itu aman. Jongkok (C) di balik perabot dan diam: dia tidak bisa melihatmu.<br><br>
     <span class="dim">WASD / panah: gerak · Shift: lari (berisik) · E: aksi / tahan · C: jongkok &amp; sembunyi · P: jeda · M: suara · R: ulang. Sentuh: joystick + tombol di layar.</span>
   </div>
   <button id="btn-start">MULAI SABOTASE</button>

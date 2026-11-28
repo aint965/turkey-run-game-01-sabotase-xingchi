@@ -13,9 +13,10 @@
 // timer, the FSM reads those facts. This file feeds it a noise queue and
 // reacts to its onSpotted / onCaught events.
 
-import { ROOM, SITES, COVER, FURNITURE, BRAM, CHANNELS, OVEN_HEAT, TURKEY, CAMERA, WIN, DOOR_BLOCKER, START, DOOR } from './config.js';
+import { ROOM, SITES, COVER, FURNITURE, BRAM, CHANNELS, OVEN_HEAT, TURKEY, CAMERA, WIN, DOOR_BLOCKER, START, DOOR, CAT } from './config.js';
 import { layoutFor, buildGrid, insideRect } from './level.js';
 import { createBram, updateBram, sightLineEnd } from './ai.js';
+import { createCat, updateCat } from './cat.js';
 import { createInput } from './input.js';
 import { sfx } from './audio.js';
 import { Feel, FEEL_SMALL, FEEL_MEDIUM, FEEL_LARGE } from './feel.js';
@@ -68,6 +69,7 @@ export class Game {
       hidden: false, invuln: 0,
     };
     this.bram = null;
+    this.cat = null;
     this.grid = null;
     this.layout = null;
     this.corn = [];
@@ -101,6 +103,7 @@ export class Game {
     this.corn = this.layout.corn.map((c) => ({ ...c, got: false }));
     this.updateColliders();
     this.resetBram();
+    this.cat = createCat();
     await this.renderer.loadAssets();
     this.renderer.build(this.layout);
     this.resetRun();
@@ -116,10 +119,16 @@ export class Game {
     if (this.doorLocked) this.colliders.push(DOOR_BLOCKER);
   }
 
+  // Bram starts in the south-east, one step from the cages: his opening
+  // sweep passes the cages in the first seconds, so the two cage missions
+  // are never free. His first patrol target is the cage-side waypoint.
   resetBram() {
-    const l = this.layout || { patrolStart: 0, patrolReversed: false };
-    this.bram = createBram(12, 4, l.patrolStart, l.patrolReversed);
+    this.bram = createBram(18, 9, 1, false);
     this._trLen = 0;
+  }
+
+  resetCat() {
+    this.cat = createCat();
   }
 
   resetRun() {
@@ -145,6 +154,7 @@ export class Game {
     this.turkey.hidden = false;
     for (const c of this.corn) c.got = false;
     this.resetBram();
+    this.resetCat();
     this.updateColliders();
     this.renderer.resetKnife();
     this.renderer.camTarget = { x: START.x, z: START.z };
@@ -258,6 +268,17 @@ export class Game {
       this.runTransitions.push(...this.bram.transitions.slice(this._trLen));
       this._trLen = this.bram.transitions.length;
     }
+    // Si Kucing patrols and reports: its meow writes the turkey's
+    // position into Bram's Blackboard, so Bram comes to investigate.
+    updateCat(this.cat, this.turkey, this.grid, this.time, dt, {
+      onMeow: () => sfx.meow(),
+      onAlert: (pos) => {
+        this.bram.bb.alertness = Math.min(1, this.bram.bb.alertness + CAT.alertBoost);
+        this.bram.bb.heardAt = pos;
+        this.bram.bb.heardTime = this.time;
+        this.setMessage('Si Kucing melihatmu! Dia mengeong — Bram dengar!', 2.5);
+      },
+    });
     if (this.bram.state !== prevState && this.bram.state === 'suspicious') sfx.alert();
     sfx.setTension(this.bram.state === 'chase' ? 1 : this.bram.state === 'suspicious' || this.bram.state === 'search' ? 0.6 : 0);
     if (this._caught) {
@@ -570,6 +591,8 @@ export class Game {
     return {
       turkey: this.turkey,
       bram: b,
+      cat: this.cat,
+      ovenOn: !this.missions.oven,
       time: this.time,
       feel: this.feel,
       channel: this.channel,

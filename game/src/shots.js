@@ -11,17 +11,23 @@ export function stageShot(game, name) {
   const snapCam = () => {
     g.renderer.camTarget = { x: g.turkey.x, z: g.turkey.z };
   };
+  // Stage the cat too: it must be somewhere readable in every shot.
+  const stageCat = (x, z, facing, mode = 'patrol') => {
+    g.cat.x = x; g.cat.z = z; g.cat.facing = facing; g.cat.mode = mode;
+    g.cat.path = null; g.cat.pathIdx = 0; g.cat.speed = 0;
+  };
   if (name === 'title') {
     g.resetRun();
     const t = g.turkey, b = g.bram;
     g.state = 'title';
     g.showScreen('title');
     t.x = 2; t.z = 13.5; t.facing = 0.5;
-    b.x = 12; b.z = 4; b.facing = Math.PI; b.state = 'patrol';
+    b.x = 18; b.z = 9; b.facing = Math.PI; b.state = 'patrol';
+    stageCat(10.5, 4, 0.8);
     snapCam();
   } else if (name === 'sabotage') {
     // Mid-channel at the oven, progress ring half full, Bram closing in
-    // from the table with a dotted sight-line.
+    // from the table with a dotted sight-line. The cat patrols the middle.
     g.resetRun();
     const t = g.turkey, b = g.bram;
     g.state = 'playing';
@@ -33,11 +39,13 @@ export function stageShot(game, name) {
     b.state = 'suspicious';
     b.bb.canSee = true;
     b.bb.lastKnown = { x: t.x, z: t.z };
+    stageCat(10, 7.5, Math.atan2(t.x - 10, t.z - 7.5));
     g.updateHUD();
     snapCam();
   } else if (name === 'knife') {
     // The turkey carries the knife toward the drawer; one cage already
     // open, its freed turkey running for the door; Bram patrols the middle.
+    // The cat has just spotted the turkey — red cone, "!" above it.
     g.resetRun();
     const t = g.turkey, b = g.bram;
     g.state = 'playing';
@@ -51,16 +59,20 @@ export function stageShot(game, name) {
     // not to overlap the turkey.
     t.x = 11; t.z = 4; t.facing = 0; t.crouching = false;
     b.x = 15; b.z = 7; b.facing = Math.PI / 2; b.state = 'patrol';
+    stageCat(14, 5, Math.atan2(t.x - 14, t.z - 5), 'alert');
     g.updateHUD();
     g.renderer.freeTurkey(0, { x: 19, z: 13.1 }, { x: 20.5, z: 3.2 });
-    // Fast-forward the freed turkey mid-run so it reads in the still.
+    // Fast-forward the freed turkey mid-run so it reads in the still —
+    // kept inside the frame this time, not cut off at the right edge.
     const ft = g.renderer.freedTurkeys[0];
     ft.t = 0.8;
-    ft.group.position.set(19.5, 0, 8.5);
+    ft.group.position.set(18, 0, 9.5);
     snapCam();
   } else if (name === 'win') {
     // All three missions done, the back door open, the turkey stepping
     // out, both freed turkeys celebrating, Bram far away and too late.
+    // The celebrating turkeys stand at the SIDES, clear of the centred
+    // win overlay and its button.
     g.resetRun();
     const t = g.turkey, b = g.bram;
     g.state = 'won';
@@ -73,12 +85,13 @@ export function stageShot(game, name) {
     g.updateHUD();
     t.x = 20.5; t.z = 1.4; t.facing = Math.PI; t.crouching = false;
     b.x = 6; b.z = 12; b.facing = Math.PI / 4; b.state = 'patrol';
-    g.renderer.freeTurkey(0, { x: 19, z: 13.1 }, { x: 19.2, z: 3.0 });
-    g.renderer.freeTurkey(1, { x: 21.6, z: 13.1 }, { x: 21.8, z: 3.0 });
+    stageCat(13.5, 5.5, 0.8);
+    g.renderer.freeTurkey(0, { x: 19, z: 13.1 }, { x: 17.0, z: 4.5 });
+    g.renderer.freeTurkey(1, { x: 21.6, z: 13.1 }, { x: 21.0, z: 5.5 });
     const ft0 = g.renderer.freedTurkeys[0];
     const ft1 = g.renderer.freedTurkeys[1];
-    ft0.state = 'celebrate'; ft0.group.position.set(19.2, 0, 3.0);
-    ft1.state = 'celebrate'; ft1.group.position.set(21.8, 0, 3.0);
+    ft0.state = 'celebrate'; ft0.group.position.set(17.0, 0, 4.5);
+    ft1.state = 'celebrate'; ft1.group.position.set(21.0, 0, 5.5);
     snapCam();
   } else {
     return false;
