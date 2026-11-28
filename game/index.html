@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sabotase Dapur — Kalkun Kabur dari Dapur</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #2a2118; }
+  body { font-family: "Trebuchet MS", Verdana, sans-serif; color: #f5e9d0; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* --- HUD --- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none; }
+  #hud.on { display: block; }
+  .hud-box { position: absolute; background: rgba(30, 20, 10, 0.78); border: 2px solid #d9a441;
+    border-radius: 10px; padding: 8px 12px; font-size: 15px; line-height: 1.5; }
+  #hud-top { top: 10px; left: 10px; }
+  #hud-missions { color: #ffd23e; font-weight: bold; }
+  #hud-right { top: 10px; right: 10px; text-align: right; }
+  #hud-bram { top: 10px; left: 50%; transform: translateX(-50%); }
+  #hud-warn { display: none; top: 64px; left: 50%; transform: translateX(-50%);
+    background: rgba(160, 20, 10, 0.9); border-color: #ff3b2e; color: #fff;
+    font-size: 20px; font-weight: bold; padding: 6px 18px;
+    animation: blink 0.5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.55; } }
+  #hud-hidden { display: none; top: 120px; left: 50%; transform: translateX(-50%);
+    background: rgba(20, 90, 40, 0.9); border-color: #7dff8a; color: #d8ffd8;
+    font-weight: bold; padding: 6px 16px; }
+  #hud-msg { bottom: 12px; left: 50%; transform: translateX(-50%); max-width: 80%;
+    text-align: center; font-size: 15px; }
+  #mute-state { position: absolute; bottom: 12px; left: 10px; font-size: 13px; color: #cbb59a; }
+
+  /* --- screens --- */
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    flex-direction: column; z-index: 10; background: rgba(20, 12, 6, 0.72); text-align: center; padding: 20px; }
+  /* The win screen is lighter on purpose: the turkey escaping through the
+     open door and the freed turkeys celebrating must still read behind it. */
+  #screen-win { background: rgba(20, 12, 6, 0.42); }
+  .screen h1 { font-size: 44px; color: #ffd23e; text-shadow: 0 3px 0 #7a2e0e; margin-bottom: 6px; }
+  .screen h2 { font-size: 18px; color: #e8dcc0; font-weight: normal; margin-bottom: 18px; }
+  .screen .panel { background: rgba(40, 26, 12, 0.92); border: 2px solid #d9a441; border-radius: 14px;
+    padding: 18px 24px; max-width: 560px; text-align: left; font-size: 15px; line-height: 1.65; }
+  .screen .panel b { color: #ffd23e; }
+  .screen .panel .dim { color: #cbb59a; font-size: 13px; }
+  .screen button { pointer-events: auto; margin-top: 18px; font-size: 20px; font-weight: bold;
+    font-family: inherit; color: #2a1503; background: linear-gradient(#ffd23e, #e8a020);
+    border: 2px solid #7a4a10; border-radius: 12px; padding: 12px 34px; cursor: pointer; }
+  .screen button:hover { filter: brightness(1.1); }
+  .screen button.ghost { background: rgba(255, 210, 62, 0.15); color: #ffd23e; border-color: #d9a441; font-size: 15px; padding: 8px 20px; }
+  #screen-title { display: flex; }
+  .big-score { font-size: 24px; color: #ffd23e; margin: 10px 0; }
+
+  /* --- touch controls --- */
+  #touch { display: none; position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+  #touch-joy { position: absolute; left: 18px; bottom: 60px; width: 120px; height: 120px;
+    border-radius: 50%; background: rgba(255, 210, 62, 0.15); border: 2px solid rgba(255, 210, 62, 0.5);
+    pointer-events: auto; }
+  .touch-btn { position: absolute; bottom: 70px; width: 64px; height: 64px; border-radius: 50%;
+    background: rgba(255, 210, 62, 0.25); border: 2px solid #d9a441; color: #ffd23e;
+    font-size: 13px; font-weight: bold; pointer-events: auto; display: flex; align-items: center; justify-content: center; }
+  #touch-interact { right: 20px; }
+  #touch-sprint { right: 96px; bottom: 130px; }
+  #touch-crouch { right: 96px; bottom: 30px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="hud-box" id="hud-top">
+    <div id="hud-missions"></div>
+    <div>Skor: <span id="hud-score">0</span> · Jagung: <span id="hud-corn">0 (skor saja)</span></div>
+    <div>Nyawa: <span id="hud-lives">♥♥♥</span> · Waktu: <span id="hud-timer">0:00</span></div>
+  </div>
+  <div class="hud-box" id="hud-right">
+    <div id="hud-bram">Bram: Patroli</div>
+    <div class="dim" style="font-size:12px;color:#cbb59a">WASD gerak · Shift lari · E aksi · C jongkok · P jeda · M suara · R ulang</div>
+  </div>
+  <div class="hud-box" id="hud-warn">⚠ BRAM MENDEKAT! ⚠</div>
+  <div class="hud-box" id="hud-hidden">🤫 SEMBUNYI — Bram tidak bisa melihatmu</div>
+  <div class="hud-box" id="hud-msg"></div>
+  <div id="mute-state">Suara: NYALA (M)</div>
+</div>
+
+<div id="touch">
+  <div id="touch-joy"></div>
+  <div class="touch-btn" id="touch-interact">AKSI</div>
+  <div class="touch-btn" id="touch-sprint">LARI</div>
+  <div class="touch-btn" id="touch-crouch">JONGKOK</div>
+</div>
+
+<div class="screen" id="screen-title">
+  <h1>🦃 SABOTASE DAPUR</h1>
+  <h2>Kalkun kabur dari dapur — rusak semua persiapan Thanksgiving, lalu lari lewat pintu belakang!</h2>
+  <div class="panel">
+    <b>Misi (semua harus selesai sebelum pintu terbuka):</b><br>
+    1. <b>Padamkan oven</b> — tahan E di depan oven 3 detik. Uapnya berisik, Bram bisa dengar!<br>
+    2. <b>Sembunyikan pisau ukir</b> — ambil pisau di meja besar, bawa ke laci. Membawa pisau membuatmu lambat dan mencolok.<br>
+    3. <b>Bebaskan 2 kalkun di kandang</b> — tahan E di tiap kandang 2 detik.<br>
+    🌽 Jagung hanya menambah skor, <b>bukan</b> syarat menang.<br><br>
+    <b>Bram si petani selalu mengawasimu.</b> Dia patroli, curiga, mengejar, lalu menggeledah tempat sembunyimu. Lari (Shift) itu berisik — jalan pelan itu aman. Jongkok (C) di balik perabot dan diam: dia tidak bisa melihatmu.<br><br>
+    <span class="dim">WASD / panah: gerak · Shift: lari (berisik) · E: aksi / tahan · C: jongkok &amp; sembunyi · P: jeda · M: suara · R: ulang. Sentuh: joystick + tombol di layar.</span>
+  </div>
+  <button id="btn-start">MULAI SABOTASE</button>
+</div>
+
+<div class="screen" id="screen-pause">
+  <h1>JEDA</h1>
+  <div class="panel">Istirahat sebentar. Bram juga menunggu.</div>
+  <button id="btn-resume">LANJUTKAN</button>
+  <button class="ghost" id="btn-restart">MULAI ULANG</button>
+  <button class="ghost" id="btn-mute-pause">SUARA: NYALA/MATI</button>
+</div>
+
+<div class="screen" id="screen-win">
+  <h1>🎉 KABUR!</h1>
+  <h2>Kamu berhasil merusak Thanksgiving dan kabur lewat pintu belakang!</h2>
+  <div class="big-score" id="win-score"></div>
+  <button id="btn-restart-win">MAIN LAGI</button>
+</div>
+
+<div class="screen" id="screen-over">
+  <h1>😢 KETANGKAP!</h1>
+  <h2>Bram menangkapmu. Thanksgiving tetap jadi... kamu.</h2>
+  <div class="big-score" id="over-score"></div>
+  <button id="btn-restart-over">COBA LAGI</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/" } }
+</script>
+<script type="module">
+import { Game } from './src/main.js';
+import { stageShot } from './src/shots.js';
+
+const params = new URLSearchParams(location.search);
+const seed = parseInt(params.get('seed') || '7', 10);
+const game = new Game(document.getElementById('game'));
+await game.init(seed);
+document.getElementById('hud').classList.add('on');
+
+const shot = params.get('shot');
+// A staged screenshot must not advance: the rAF loop would run stepSim,
+// which recomputes the channel (clearing a staged one) and walks Bram
+// away from his staged spot. Screenshots render exactly one frame via
+// renderOnce() inside stageShot, so the loop is skipped here.
+if (!shot) game.startLoop();
+
+if (shot) {
+  stageShot(game, shot);
+} else {
+  const bot = params.get('bot');
+  if (bot === 'win' || bot === 'lose') {
+    window.__botPromise = (async () => {
+      const res = game.runBot(bot);
+      window.__botResult = res;
+      window.__botDone = true;
+      return res;
+    })();
+  }
+}
+window.__shotReady = window.__shotReady || false;
+</script>
+</body>
+</html>
